@@ -90,14 +90,6 @@ def ubah_status_mahasiswa(user_id: str, status_baru: str):
     get_supabase_admin().table("profiles").update({"status": status_baru}).eq("id", user_id).execute()
 
 
-def reset_password_mahasiswa(user_id: str, password_baru: str):
-    if not is_admin():
-        raise Exception("Hanya Admin yang boleh mereset kata sandi.")
-    if not password_baru or len(password_baru) < 6:
-        raise ValueError("Kata sandi baru minimal 6 karakter.")
-    get_supabase_admin().auth.admin.update_user_by_id(user_id, {"password": password_baru})
-
-
 # Dipanggil di setiap halaman: jika admin mengubah status mahasiswa menjadi
 # pending atau non aktif saat ia sedang login, ia otomatis dikeluarkan
 def cek_status_masih_aktif():
@@ -111,3 +103,28 @@ def cek_status_masih_aktif():
     st.session_state.clear()
     st.error("Akun Anda sudah tidak aktif. Silakan hubungi Admin, lalu muat ulang halaman.")
     st.stop()
+
+
+def kirim_otp_reset(email: str):
+    email = email.strip().lower()
+    if not email:
+        raise ValueError("Masukkan alamat email Anda.")
+    get_supabase().auth.reset_password_for_email(email)
+
+
+def reset_sandi_dengan_otp(email: str, otp: str, password_baru: str):
+    email = email.strip().lower()
+    otp = otp.strip()
+    if not otp:
+        raise ValueError("Masukkan kode OTP dari email Anda.")
+    if not password_baru or len(password_baru) < 6:
+        raise ValueError("Kata sandi baru minimal 6 karakter.")
+
+    supabase = get_supabase()
+    supabase.auth.verify_otp({
+        "email": email,
+        "token": otp,
+        "type": "recovery",
+    })
+    supabase.auth.update_user({"password": password_baru})
+    supabase.auth.sign_out()
