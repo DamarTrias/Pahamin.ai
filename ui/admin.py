@@ -15,7 +15,7 @@ def render_admin():
         st.error("Halaman ini khusus Admin.")
         return
 
-        daftar = ambil_daftar_mahasiswa()
+    daftar = ambil_daftar_mahasiswa()
     if not daftar:
         st.info("Belum ada mahasiswa yang mendaftar.")
         return
