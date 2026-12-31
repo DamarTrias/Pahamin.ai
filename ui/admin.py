@@ -110,3 +110,14 @@ def render_admin():
 
             except Exception as exc:
                 st.error(f"Gagal mengubah status mahasiswa: {exc}")
+
+        st.divider()
+        yakin = st.checkbox("Saya yakin ingin menghapus akun mahasiswa terpilih secara permanen.")
+        if st.button("Hapus Akun Terpilih", icon=":material/delete:", disabled=not yakin):
+            try:
+                for indeks in baris_dipilih:
+                    hapus_mahasiswa(daftar_tampil[indeks]["id"])
+                st.success("Akun mahasiswa terpilih berhasil dihapus.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Gagal menghapus akun: {exc}")
