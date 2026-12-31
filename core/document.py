@@ -138,12 +138,14 @@ def ekstrak_teks(uploaded_file):
             for nomor, halaman in enumerate(pdf, start=1):
                 isi = halaman.get_text().strip()
 
-                for gambar in halaman.get_images():
-                    data_gambar = pdf.extract_image(gambar[0])["image"]
-                    keterangan = baca_gambar(data_gambar)
+    # Panggil Vision hanya untuk halaman yang teksnya kosong
+                if not isi:
+                    for gambar in halaman.get_images():
+                        data_gambar = pdf.extract_image(gambar[0])["image"]
+                        keterangan = baca_gambar(data_gambar)
 
-                    if keterangan:
-                        isi += f"\n[Isi Gambar]: {keterangan}"
+                        if keterangan:
+                            isi += f"\n[Isi Gambar]: {keterangan}"
 
                 if isi.strip():
                     daftar_bagian.append({
