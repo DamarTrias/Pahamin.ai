@@ -170,20 +170,20 @@ def ekstrak_teks(uploaded_file):
                 if isi.strip():
                     daftar_bagian.append({"label": f"Halaman {nomor}", "teks": isi.strip()})
 
-        elif nama.endswith(".docx"):
-        dok = docx.Document(io.BytesIO(data))
-        isi = ""
-        for p in dok.paragraphs:
-            isi += p.text + "\n"
-        for tabel in dok.tables:
-            for baris in tabel.rows:
-                for sel in baris.cells:
-                    isi += sel.text + "\n"
-        for rel in dok.part.rels.values():
-            if "image" in rel.reltype:
-                ket = baca_gambar(rel.target_part.blob)
-                if ket:
-                    isi += f"\n[Isi Gambar]: {ket}\n"
+                elif nama.endswith(".docx"):
+                    dok = docx.Document(io.BytesIO(data))
+                    isi = ""
+                for p in dok.paragraphs:
+                    isi += p.text + "\n"
+                for tabel in dok.tables:
+                    for baris in tabel.rows:
+                        for sel in baris.cells:
+                            isi += sel.text + "\n"
+                for rel in dok.part.rels.values():
+                    if "image" in rel.reltype:
+                        ket = baca_gambar(rel.target_part.blob)
+                        if ket:
+                            isi += f"\n[Isi Gambar]: {ket}\n"
 
         if isi.strip():
             # Simulasi halaman: setiap ~3000 karakter = 1 halaman
