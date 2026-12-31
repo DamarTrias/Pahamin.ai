@@ -125,21 +125,6 @@ def baca_gambar(data_gambar: bytes):
         return respon.text.strip()
     return ""
 
-def validasi_ukuran_file(uploaded_file, ukuran_maks_mb=None):
-    if ukuran_maks_mb is None:
-        ukuran_maks_mb = float(config.MAX_FILE_SIZE_MB)
-    
-    ukuran_bytes = len(uploaded_file.read())
-    uploaded_file.seek(0)
-    
-    ukuran_mb = ukuran_bytes / (1024 * 1024)
-    
-    if ukuran_mb > ukuran_maks_mb:
-        raise ValueError(
-            f"Ukuran file terlalu besar ({ukuran_mb:.1f} MB). "
-            f"Maksimal {ukuran_maks_mb} MB."
-        )
-
 # 4. Ekstrak teks dan gambar tertanam per halaman/slide sesuai format file
 def ekstrak_teks(uploaded_file):
     uploaded_file.seek(0)
@@ -147,98 +132,102 @@ def ekstrak_teks(uploaded_file):
     nama = uploaded_file.name.lower()
     daftar_bagian = []
 
+    # PDF: gunakan nomor halaman asli
     if nama.endswith(".pdf"):
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
-            for nomor, hal in enumerate(pdf, start=1):
-                teks_hal = hal.get_text().strip()
-                daftar_img = hal.get_images()
-                isi = teks_hal
+            for nomor, halaman in enumerate(pdf, start=1):
+                isi = halaman.get_text().strip()
 
-                if daftar_img:
-                    for img in daftar_img:
-                        data_img = pdf.extract_image(img[0])["image"]
-                        ket = baca_gambar(data_img)
-                        if ket:
-                            isi += f"\n[Isi Gambar]: {ket}"
-                elif not teks_hal:
-                    # Jika halaman murni gambar/vektor tanpa tag gambar terpisah, potret 1 halaman
-                    foto_hal = hal.get_pixmap().tobytes("png")
-                    ket = baca_gambar(foto_hal)
-                    if ket:
-                        isi += f"\n[Isi Halaman Gambar]: {ket}"
+                for gambar in halaman.get_images():
+                    data_gambar = pdf.extract_image(gambar[0])["image"]
+                    keterangan = baca_gambar(data_gambar)
+
+                    if keterangan:
+                        isi += f"\n[Isi Gambar]: {keterangan}"
 
                 if isi.strip():
-                    daftar_bagian.append({"label": f"Halaman {nomor}", "teks": isi.strip()})
-
-                elif nama.endswith(".docx"):
-                    dok = docx.Document(io.BytesIO(data))
-                    isi = ""
-                for p in dok.paragraphs:
-                    isi += p.text + "\n"
-                for tabel in dok.tables:
-                    for baris in tabel.rows:
-                        for sel in baris.cells:
-                            isi += sel.text + "\n"
-                for rel in dok.part.rels.values():
-                    if "image" in rel.reltype:
-                        ket = baca_gambar(rel.target_part.blob)
-                        if ket:
-                            isi += f"\n[Isi Gambar]: {ket}\n"
-
-        if isi.strip():
-            # Simulasi halaman: setiap ~3000 karakter = 1 halaman
-            karakter_per_halaman = 3000
-            total_karakter = len(isi)
-            jumlah_halaman = max(1, (total_karakter + karakter_per_halaman - 1) // karakter_per_halaman)
-
-            for nomor_hal in range(1, jumlah_halaman + 1):
-                awal = (nomor_hal - 1) * karakter_per_halaman
-                akhir = nomor_hal * karakter_per_halaman
-                potongan_hal = isi[awal:akhir].strip()
-
-                if potongan_hal:
                     daftar_bagian.append({
-                        "label": f"Halaman {nomor_hal}",
-                        "teks": potongan_hal,
+                        "label": f"Halaman {nomor}",
+                        "teks": isi.strip(),
                     })
 
+    # DOCX: nomor halaman disimulasikan, bukan nomor halaman asli
+    elif nama.endswith(".docx"):
+        dokumen = docx.Document(io.BytesIO(data))
+        isi = ""
+
+        for paragraf in dokumen.paragraphs:
+            isi += paragraf.text + "\n"
+
+        for tabel in dokumen.tables:
+            for baris in tabel.rows:
+                for sel in baris.cells:
+                    isi += sel.text + "\n"
+
+        for relasi in dokumen.part.rels.values():
+            if "image" in relasi.reltype:
+                keterangan = baca_gambar(relasi.target_part.blob)
+                if keterangan:
+                    isi += f"\n[Isi Gambar]: {keterangan}\n"
+
+        karakter_per_halaman = 3000
+
+        for awal in range(0, len(isi), karakter_per_halaman):
+            teks_halaman = isi[awal:awal + karakter_per_halaman].strip()
+
+            if teks_halaman:
+                nomor = (awal // karakter_per_halaman) + 1
+                daftar_bagian.append({
+                    "label": f"Halaman {nomor} (simulasi)",
+                    "teks": teks_halaman,
+                })
+
+    # PPTX: gunakan nomor slide asli
     elif nama.endswith(".pptx"):
-        prs = Presentation(io.BytesIO(data))
-        for nomor, slide in enumerate(prs.slides, start=1):
+        presentasi = Presentation(io.BytesIO(data))
+
+        for nomor, slide in enumerate(presentasi.slides, start=1):
             isi = ""
-            for shape in slide.shapes:
-                if shape.has_text_frame:
-                    isi += shape.text_frame.text + "\n"
-                if hasattr(shape, "image"):
-                    ket = baca_gambar(shape.image.blob)
-                    if ket:
-                        isi += f"\n[Isi Gambar]: {ket}\n"
+
+            for bentuk in slide.shapes:
+                if bentuk.has_text_frame:
+                    isi += bentuk.text_frame.text + "\n"
+
+                if hasattr(bentuk, "image"):
+                    keterangan = baca_gambar(bentuk.image.blob)
+                    if keterangan:
+                        isi += f"\n[Isi Gambar]: {keterangan}\n"
+
             if isi.strip():
-                daftar_bagian.append({"label": f"Slide {nomor}", "teks": isi.strip()})
+                daftar_bagian.append({
+                    "label": f"Slide {nomor}",
+                    "teks": isi.strip(),
+                })
 
+    # Gambar: baca isi gambar dengan Gemini Vision
     elif nama.endswith((".png", ".jpg", ".jpeg")):
-        ket = baca_gambar(data)
-        if ket.strip():
-            daftar_bagian.append({"label": "Gambar", "teks": ket.strip()})
+        keterangan = baca_gambar(data)
 
-        else:
-            isi = data.decode("utf-8", errors="ignore").strip()
-            if isi:
-            # Simulasi halaman untuk TXT: setiap ~3000 karakter = 1 halaman
-                karakter_per_halaman = 3000
-                total_karakter = len(isi)
-                jumlah_halaman = max(1, (total_karakter + karakter_per_halaman - 1) // karakter_per_halaman)
+        if keterangan.strip():
+            daftar_bagian.append({
+                "label": "Gambar",
+                "teks": keterangan.strip(),
+            })
 
-                for nomor_hal in range(1, jumlah_halaman + 1):
-                    awal = (nomor_hal - 1) * karakter_per_halaman
-                    akhir = nomor_hal * karakter_per_halaman
-                    potongan_hal = isi[awal:akhir].strip()
+    # TXT dan format teks lainnya: nomor bagian disimulasikan
+    else:
+        isi = data.decode("utf-8", errors="ignore").strip()
+        karakter_per_bagian = 3000
 
-                    if potongan_hal:
-                        daftar_bagian.append({
-                            "label": f"Halaman {nomor_hal}",
-                         "teks": potongan_hal,
-                    })
+        for awal in range(0, len(isi), karakter_per_bagian):
+            teks_bagian = isi[awal:awal + karakter_per_bagian].strip()
+
+            if teks_bagian:
+                nomor = (awal // karakter_per_bagian) + 1
+                daftar_bagian.append({
+                    "label": f"Bagian {nomor}",
+                    "teks": teks_bagian,
+                })
 
     return daftar_bagian
 
