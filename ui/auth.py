@@ -20,7 +20,7 @@ def render_auth_ui():
 
     with tab_register:
         if st.session_state.get("daftar_berhasil"):
-            st.success("Berhasil daftar! Tunggu persetujuan Admin sebelum masuk.")
+            st.success("Berhasil daftar! Persetujuan Admin diproses maksimal 1x24 jam. Notifikasi akan dikirim ke email Anda setelah disetujui.")
             if st.button("Daftar Akun Lain"):
                 st.session_state["daftar_berhasil"] = False
                 st.rerun()

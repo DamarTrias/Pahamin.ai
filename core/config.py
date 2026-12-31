@@ -27,3 +27,6 @@ GEMINI_API_KEY = ambil_env("GEMINI_API_KEY")
 
 LLM_MODEL = ambil_env("LLM_MODEL", "openai/gpt-oss-120b")
 EMBEDDING_MODEL = ambil_env("EMBEDDING_MODEL", "models/gemini-embedding-001")
+
+SMTP_EMAIL = ambil_env("SMTP_EMAIL")
+SMTP_PASSWORD = ambil_env("SMTP_PASSWORD")

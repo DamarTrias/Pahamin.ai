@@ -1,5 +1,5 @@
 import streamlit as st
-from core.ai_service import buat_soal
+from core.ai_service import buat_soal,nilai_esai
 from core.document import ambil_semua_dokumen
 
 
@@ -67,21 +67,55 @@ def render_quiz():
 
         cek = st.form_submit_button("Cek Jawaban", type="primary")
 
-    if cek:
-        skor_benar = 0
-        total_pg = 0
-        for index, item in enumerate(soal_list):
-            kunci = str(item.get("kunci", "")).strip()
-            jawaban = jawaban_user.get(index)
+        if cek:
+            if quiz_tipe == "Pilihan Ganda":
+                skor_benar = 0
+                total_pg = 0
 
-            if quiz_tipe == "Pilihan Ganda" and item.get("opsi"):
-                total_pg = total_pg + 1
-                if jawaban and str(jawaban).strip().upper().startswith(kunci.upper()):
-                    skor_benar = skor_benar + 1
+            for index, item in enumerate(soal_list):
+                kunci = str(item.get("kunci", "")).strip()
+                jawaban = jawaban_user.get(index)
 
-            with st.expander(f"Kunci Soal {index + 1}"):
-                st.write(f"**Kunci Jawaban:** {kunci}")
+                if item.get("opsi"):
+                    total_pg = total_pg + 1
+                    if jawaban and str(jawaban).strip().upper().startswith(kunci.upper()):
+                        skor_benar = skor_benar + 1
 
-        if total_pg > 0:
-            nilai = (skor_benar / total_pg) * 100
-            st.success(f"Nilai Pilihan Ganda: {skor_benar} dari {total_pg} benar ({nilai:.0f}%).")
+                with st.expander(f"Kunci Soal {index + 1}"):
+                    st.write(f"**Kunci Jawaban:** {kunci}")
+
+            if total_pg > 0:
+                nilai = (skor_benar / total_pg) * 100
+                st.success(f"Nilai Pilihan Ganda: {skor_benar} dari {total_pg} benar ({nilai:.0f}%).")
+
+        else:
+            total_skor_esai = 0
+            jumlah_esai = len(soal_list)
+
+            with st.spinner("Sedang menilai jawaban esai..."):
+                for index, item in enumerate(soal_list):
+                    tanya = item["tanya"]
+                    kunci = str(item.get("kunci", "")).strip()
+                    jawaban = jawaban_user.get(index, "")
+
+                    try:
+                        hasil = nilai_esai(tanya, kunci, jawaban)
+                    except Exception as exc:
+                        hasil = {
+                            "skor": 0,
+                            "kategori": "Gagal Dinilai",
+                            "penjelasan": f"Terjadi kendala saat menilai: {exc}",
+                        }
+
+                    total_skor_esai = total_skor_esai + hasil["skor"]
+
+                    judul_expander = (
+                        f"Soal {index + 1} — Skor: {hasil['skor']}/100 ({hasil['kategori']})"
+                    )
+                    with st.expander(judul_expander, expanded=True):
+                        st.write(f"**Evaluasi:** {hasil['penjelasan']}")
+                        st.write(f"**Kunci Jawaban:** {kunci}")
+
+            if jumlah_esai > 0:
+                rata_rata = total_skor_esai / jumlah_esai
+                st.info(f"Rata-rata Skor Latihan Esai: {rata_rata:.0f} / 100 (bersifat umpan balik belajar).")

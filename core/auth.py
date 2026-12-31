@@ -1,5 +1,9 @@
+import smtplib
+from email.message import EmailMessage
 import streamlit as st
 from core.client import get_supabase, get_supabase_admin
+from core.config import SMTP_EMAIL, SMTP_PASSWORD
+
 
 
 def nama_valid(nama: str) -> bool:
@@ -57,7 +61,7 @@ def login_user(email: str, password: str):
         supabase.auth.sign_out()
         if status == "non aktif":
             raise Exception("Akun Anda telah dinonaktifkan. Silakan hubungi Admin.")
-        raise Exception(f"Akun Anda masih berstatus '{status}'. Tunggu persetujuan Admin.")
+        raise Exception(f"Akun Anda masih berstatus '{status}'. Persetujuan Admin diproses maksimal 1x24 jam.")
 
     st.session_state["auth_user_id"] = res.user.id
     st.session_state["auth_user_email"] = res.user.email
@@ -84,10 +88,13 @@ def ambil_daftar_mahasiswa():
     return []
 
 
-def ubah_status_mahasiswa(user_id: str, status_baru: str):
+def ubah_status_mahasiswa(user_id: str, status_baru: str, email_tujuan: str = "", nama: str = "Mahasiswa"):
     if not is_admin():
         raise Exception("Hanya Admin yang boleh mengubah status mahasiswa.")
     get_supabase_admin().table("profiles").update({"status": status_baru}).eq("id", user_id).execute()
+
+    if status_baru == "aktif" and email_tujuan:
+        kirim_email_acc(email_tujuan, nama)
 
 
 # Dipanggil di setiap halaman: jika admin mengubah status mahasiswa menjadi
@@ -128,3 +135,31 @@ def reset_sandi_dengan_otp(email: str, otp: str, password_baru: str):
     })
     supabase.auth.update_user({"password": password_baru})
     supabase.auth.sign_out()
+
+def kirim_email_acc(email_tujuan: str, nama: str):
+    if not SMTP_EMAIL or not SMTP_PASSWORD:
+        return False
+
+    pesan = EmailMessage()
+    pesan["Subject"] = "Akun Portal RAG Akademik Anda Telah Disetujui"
+    pesan["From"] = SMTP_EMAIL
+    pesan["To"] = email_tujuan
+    pesan.set_content(
+        f"Halo {nama},\n\n"
+        "Akun Portal RAG Akademik Anda telah disetujui oleh Admin dan sekarang berstatus AKTIF.\n"
+        "Silakan masuk menggunakan email dan kata sandi yang sudah Anda daftarkan.\n\n"
+        "Terima kasih."
+    )
+
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        server.login(SMTP_EMAIL, SMTP_PASSWORD)
+        server.send_message(pesan)
+    return True
+
+
+def hapus_mahasiswa(user_id: str):
+    if not is_admin():
+        raise Exception("Hanya Admin yang boleh menghapus akun mahasiswa.")
+    admin_client = get_supabase_admin()
+    admin_client.table("profiles").delete().eq("id", user_id).execute()
+    admin_client.auth.admin.delete_user(user_id)

@@ -2,6 +2,7 @@ import io
 import time
 import docx
 import pymupdf
+from core import config
 import streamlit as st
 from PIL import Image
 from pptx import Presentation
@@ -48,10 +49,33 @@ def ambil_materi_biasa(document_id=None):
     query = get_supabase().table("chunks").select("content, citation").eq("user_id", user_id)
     if document_id is not None:
         query = query.eq("document_id", document_id)
-    hasil = query.limit(15).execute()
-    if hasil.data:
+    
+    # Ambil semua potongan dulu (tanpa limit) lalu pilih sampel merata
+    hasil = query.execute()
+    
+    if not hasil.data:
+        return []
+    
+    total_chunks = len(hasil.data)
+    
+    # Jika potongan sedikit (kurang dari 15), ambil semua
+    if total_chunks <= 15:
         return hasil.data
-    return []
+    
+    # Jika banyak, ambil 15 sampel yang tersebar dari awal, tengah, dan akhir
+    # Strategi: bagi menjadi 15 bagian, ambil 1 potongan dari tiap bagian
+    langkah = total_chunks / 15
+    indeks_terpilih = []
+    
+    for i in range(15):
+        posisi = int(i * langkah)
+        indeks_terpilih.append(posisi)
+    
+    sampel_merata = []
+    for idx in indeks_terpilih:
+        sampel_merata.append(hasil.data[idx])
+    
+    return sampel_merata
 
 
 def cari_materi_mirip(pertanyaan, document_id=None):
@@ -101,6 +125,20 @@ def baca_gambar(data_gambar: bytes):
         return respon.text.strip()
     return ""
 
+def validasi_ukuran_file(uploaded_file, ukuran_maks_mb=None):
+    if ukuran_maks_mb is None:
+        ukuran_maks_mb = float(config.MAX_FILE_SIZE_MB)
+    
+    ukuran_bytes = len(uploaded_file.read())
+    uploaded_file.seek(0)
+    
+    ukuran_mb = ukuran_bytes / (1024 * 1024)
+    
+    if ukuran_mb > ukuran_maks_mb:
+        raise ValueError(
+            f"Ukuran file terlalu besar ({ukuran_mb:.1f} MB). "
+            f"Maksimal {ukuran_maks_mb} MB."
+        )
 
 # 4. Ekstrak teks dan gambar tertanam per halaman/slide sesuai format file
 def ekstrak_teks(uploaded_file):
@@ -132,7 +170,7 @@ def ekstrak_teks(uploaded_file):
                 if isi.strip():
                     daftar_bagian.append({"label": f"Halaman {nomor}", "teks": isi.strip()})
 
-    elif nama.endswith(".docx"):
+        elif nama.endswith(".docx"):
         dok = docx.Document(io.BytesIO(data))
         isi = ""
         for p in dok.paragraphs:
@@ -146,8 +184,23 @@ def ekstrak_teks(uploaded_file):
                 ket = baca_gambar(rel.target_part.blob)
                 if ket:
                     isi += f"\n[Isi Gambar]: {ket}\n"
+
         if isi.strip():
-            daftar_bagian.append({"label": "Dokumen", "teks": isi.strip()})
+            # Simulasi halaman: setiap ~3000 karakter = 1 halaman
+            karakter_per_halaman = 3000
+            total_karakter = len(isi)
+            jumlah_halaman = max(1, (total_karakter + karakter_per_halaman - 1) // karakter_per_halaman)
+
+            for nomor_hal in range(1, jumlah_halaman + 1):
+                awal = (nomor_hal - 1) * karakter_per_halaman
+                akhir = nomor_hal * karakter_per_halaman
+                potongan_hal = isi[awal:akhir].strip()
+
+                if potongan_hal:
+                    daftar_bagian.append({
+                        "label": f"Halaman {nomor_hal}",
+                        "teks": potongan_hal,
+                    })
 
     elif nama.endswith(".pptx"):
         prs = Presentation(io.BytesIO(data))
@@ -168,10 +221,24 @@ def ekstrak_teks(uploaded_file):
         if ket.strip():
             daftar_bagian.append({"label": "Gambar", "teks": ket.strip()})
 
-    else:
-        isi = data.decode("utf-8", errors="ignore").strip()
-        if isi:
-            daftar_bagian.append({"label": "Teks", "teks": isi})
+        else:
+            isi = data.decode("utf-8", errors="ignore").strip()
+            if isi:
+            # Simulasi halaman untuk TXT: setiap ~3000 karakter = 1 halaman
+                karakter_per_halaman = 3000
+                total_karakter = len(isi)
+                jumlah_halaman = max(1, (total_karakter + karakter_per_halaman - 1) // karakter_per_halaman)
+
+                for nomor_hal in range(1, jumlah_halaman + 1):
+                    awal = (nomor_hal - 1) * karakter_per_halaman
+                    akhir = nomor_hal * karakter_per_halaman
+                    potongan_hal = isi[awal:akhir].strip()
+
+                    if potongan_hal:
+                        daftar_bagian.append({
+                            "label": f"Halaman {nomor_hal}",
+                         "teks": potongan_hal,
+                    })
 
     return daftar_bagian
 
